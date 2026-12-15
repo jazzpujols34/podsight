@@ -1,30 +1,25 @@
-"""Tests for src/pipeline/jev_index.py — the Jev per-window indexing step.
+"""Tests for podsight.pipeline.jev_index — the Jev per-window indexing step.
 
 Pure functions (windowing, candidate/topic parsing, request building) plus
 index_episode with a monkeypatched network boundary (post_request), and the
-06_index_jev.py step script's "loud but non-fatal" WARNING behavior.
+index_jev step's "loud but non-fatal" WARNING behavior.
 
 No network: post_request is monkeypatched everywhere, same pattern as
 spike/test_jev_window_eval.py. Never writes to the real data/ dir — every
 test uses tmp_path (or an isolated data_dir override for index_episode).
 """
-import importlib.util
 import json
+import os
 import subprocess
 import sys
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
-
-from src.pipeline import jev_index as jix  # noqa: E402
-import src.config as config  # noqa: E402
-
-VENV_PYTHON = Path(sys.executable)  # the interpreter running pytest: venv locally, setup-python in CI
-STEP_SCRIPT = PROJECT_ROOT / "src" / "pipeline" / "06_index_jev.py"
-
+from podsight import config
+from podsight.pipeline import index_jev
+from podsight.pipeline import jev_index as jix
 
 FIXTURE_SUMMARY = """### 一句話總結
 測試用摘要一句話。
@@ -79,7 +74,7 @@ def test_build_windows_groups_by_60s_span():
 def test_build_windows_boundaries_are_contiguous():
     segments = make_segments(10, seg_len=15.0)
     windows = jix.build_windows(segments, window_seconds=60)
-    for a, b in zip(windows, windows[1:]):
+    for a, b in pairwise(windows):
         assert a["end"] == b["start"]
 
 
@@ -273,30 +268,21 @@ def test_index_episode_unreadable_transcript_raises(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# 06_index_jev.py step script — subprocess + dynamic import
-#
-# The filename starts with a digit, so it can't be `import`ed normally;
-# importlib.util loads it by path for in-process monkeypatching.
+# index_jev step: "loud but non-fatal"
 # ---------------------------------------------------------------------------
 
-def _load_step_module():
-    spec = importlib.util.spec_from_file_location("_index_jev_step", STEP_SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def test_missing_key_prints_warning_and_exits_0(tmp_path):
-    env = {**__import__("os").environ, "PODCAST": "gooaye"}
+    env = {**os.environ}
     env.pop("TYPESAFE_API_KEY", None)
 
     proc = subprocess.run(
-        [str(VENV_PYTHON), str(STEP_SCRIPT), "--episodes", "688"],
+        [sys.executable, "-m", "podsight.pipeline.index_jev", "--podcast", "gooaye", "--episodes", "688"],
         cwd=tmp_path,
         env=env,
         capture_output=True,
         text=True,
         timeout=30,
+        check=False,
     )
 
     assert proc.returncode == 0
@@ -309,21 +295,15 @@ def test_per_episode_api_failure_is_skipped_with_warning(tmp_path, monkeypatch, 
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     _write_episode_fixture(tmp_path / "gooaye", episode_id)
     monkeypatch.setenv("TYPESAFE_API_KEY", "fake-key")
-    monkeypatch.setenv("PODCAST", "gooaye")
-    monkeypatch.setattr(sys, "argv", ["06_index_jev.py"])
-
-    module = _load_step_module()
 
     def failing_post(payload, api_key, timeout=60):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(module.jev_index, "post_request", failing_post)
-    monkeypatch.setattr(module.jev_index.time, "sleep", lambda s: None)
+    monkeypatch.setattr(jix, "post_request", failing_post)
+    monkeypatch.setattr(jix.time, "sleep", lambda s: None)
 
-    with pytest.raises(SystemExit) as exc:
-        module.main()
+    assert index_jev.main(["--podcast", "gooaye"]) == 0
 
-    assert exc.value.code == 0
     captured = capsys.readouterr()
     assert "WARNING" in captured.err
     assert episode_id in captured.err

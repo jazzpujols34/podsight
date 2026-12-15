@@ -1,16 +1,12 @@
-"""Tests for search.py's Jev-index integration (src/pipeline/search.py).
+"""Tests for search.py's Jev-index integration (podsight.pipeline.search).
 
 A search result shows the company/topic of the Jev-index window covering its
 timestamp, and --company/--topic filter on that. Never touches the real
 data/ dir — TRANSCRIPT_DIR/INDEX_DIR are monkeypatched to tmp_path.
 """
 import json
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from src.pipeline import search  # noqa: E402
+from podsight.pipeline import search
 
 TRANSCRIPT_TEXT = (
     "[00:05] 大家好歡迎收聽\n"

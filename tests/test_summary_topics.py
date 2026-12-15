@@ -12,12 +12,7 @@
 Separately, the bullet format only accepted "*" bullets, so summaries written
 with "-" bullets collapsed into one topic.
 """
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-from pipeline.generate_public_site import parse_summary  # noqa: E402
+from podsight.summary import parse_summary
 
 H4 = """### 一句話總結
 測試摘要。

@@ -3,17 +3,12 @@
 2026-11-25: podsight.tw had no visitor counter at all. The site is on Vercel, so
 Cloudflare cannot add its script at the edge: each page template must carry it.
 """
-import sys
-from pathlib import Path
+from podsight.config import podcasts
+from podsight.site.pages.not_found import generate_404_page
+from podsight.site.theme import analytics_for
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-from pipeline.generate_public_site import (  # noqa: E402
-    PODCASTS, analytics_for, generate_404_page,
-)
-
-GATED = next(pid for pid, cfg in PODCASTS.items() if cfg.get("gated"))
-PUBLIC = next(pid for pid, cfg in PODCASTS.items() if not cfg.get("gated"))
+GATED = next(slug for slug, podcast in podcasts().items() if not podcast.public)
+PUBLIC = next(slug for slug, podcast in podcasts().items() if podcast.public)
 
 
 def test_public_pages_get_the_counter():

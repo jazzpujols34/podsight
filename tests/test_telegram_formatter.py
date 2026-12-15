@@ -1,19 +1,20 @@
-"""Topic extraction for the Telegram publisher.
+"""Topic titles as the Telegram preview (and every other consumer) sees them.
 
-Telegram is the only production-active publisher, so a bad _extract_main_topics
-ships straight to the channel. These cases are transcribed from real summaries
-across all three shows — the two heading styles diverged enough that a single
-regex could not serve both.
+Telegram is the only production-active publisher, so a bad topic list ships
+straight to the channel. These cases are transcribed from real summaries
+across all three shows.
 
-Run:  ./venv/bin/python -m unittest discover tests
+Run:  pytest tests/test_telegram_formatter.py
 """
-import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from podsight.social.formatters.telegram import TelegramFormatter
+from podsight.topics import split_topics
 
-from src.social.formatters.telegram import TelegramFormatter
+
+def topic_titles(text):
+    return [topic.title for topic in split_topics(text)]
 
 
 class ExtractMainTopicsTest(unittest.TestCase):
@@ -21,7 +22,7 @@ class ExtractMainTopicsTest(unittest.TestCase):
         self.fmt = TelegramFormatter()
 
     def extract(self, text):
-        return self.fmt._extract_main_topics(text)
+        return topic_titles(text)
 
     # ---- gooaye: numbered-bold headings, noisy in-body labels ----
 
@@ -80,10 +81,10 @@ class ExtractMainTopicsTest(unittest.TestCase):
             ["台積電權重巨獸與內外資對作", "AI 營收重塑台積電估值"],
         )
 
-    def test_bare_label_with_no_name_is_dropped(self):
-        """gooaye writes `**話題名稱：**` with the name outside the bold — nothing to keep."""
+    def test_bare_label_takes_the_name_that_follows_it(self):
+        """gooaye writes `**話題名稱：**` with the name outside the bold."""
         text = "### 主要討論話題\n*   **話題名稱：** 這裡才是名字\n"
-        self.assertEqual(self.extract(text), [])
+        self.assertEqual(self.extract(text), ["這裡才是名字"])
 
     # ---- shared behaviour ----
 
@@ -152,22 +153,22 @@ class MarkdownHeadingTopicsTest(unittest.TestCase):
 """
 
     def test_numbered_headings_all_extracted(self):
-        got = self.fmt._extract_main_topics(self.NUMBERED)
+        got = topic_titles(self.NUMBERED)
         self.assertEqual(len(got), 2, got)
         self.assertTrue(got[0].startswith("美國債務危機"), got)
 
     def test_field_labels_are_not_topics(self):
-        got = self.fmt._extract_main_topics(self.NUMBERED)
+        got = topic_titles(self.NUMBERED)
         self.assertNotIn("詳細說明", got)
         self.assertNotIn("市場影響與投資啟示", got)
 
     def test_section_ends_at_the_next_real_heading(self):
-        got = self.fmt._extract_main_topics(self.NUMBERED)
+        got = topic_titles(self.NUMBERED)
         self.assertFalse(any("財經觀點" in g for g in got), got)
 
     def test_unnumbered_headings_extracted(self):
         """zhaohua/gooaye emit '#### Name' with no number."""
-        got = self.fmt._extract_main_topics(self.UNNUMBERED)
+        got = topic_titles(self.UNNUMBERED)
         self.assertEqual(len(got), 2, got)
         self.assertTrue(got[1].startswith("盤面主流"), got)
 
@@ -207,13 +208,13 @@ class PlainBulletTopicsTest(unittest.TestCase):
         self.fmt = TelegramFormatter()
 
     def test_dash_plain_bullets(self):
-        got = self.fmt._extract_main_topics(self.DASH)
+        got = topic_titles(self.DASH)
         self.assertEqual(
             got, ["初級市場的 AI 內容通膨與信用時代", "台灣資本市場的實力與國際化迷思"]
         )
 
     def test_star_plain_bullets_ignore_nested_bold_labels(self):
-        got = self.fmt._extract_main_topics(self.STAR)
+        got = topic_titles(self.STAR)
         self.assertEqual(got, ["第三季行情檢討與盤勢觀察", "AI 在 IC 設計的新應用"])
 
 
@@ -227,7 +228,6 @@ class CorpusGuardTest(unittest.TestCase):
 
     def test_no_episode_extracts_zero_topics(self):
         root = Path(__file__).resolve().parent.parent / "data"
-        fmt = TelegramFormatter()
         empty, scanned = [], 0
         for show in ("gooaye", "yutinghao", "zhaohua"):
             d = root / show / "summaries"
@@ -240,7 +240,7 @@ class CorpusGuardTest(unittest.TestCase):
                 text = f.read_text(encoding="utf-8", errors="replace")
                 if "主要討論話題" not in text:
                     continue  # a few episodes genuinely have no topics section
-                if not fmt._extract_main_topics(text):
+                if not topic_titles(text):
                     empty.append(f"{show}/{f.name}")
         if scanned == 0:
             self.skipTest("no summary corpus checked out")

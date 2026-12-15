@@ -1,19 +1,15 @@
-"""Tests for ASR term corrections (src/config.apply_term_corrections).
+"""Tests for ASR term corrections (podsight.text.apply_term_corrections).
 
 Every fixture below is a real error observed in gooaye EP0688 (2026-08-15).
 The "must not touch" cases exist because a bad correction rule silently
 corrupts every future transcript - that failure mode is worse than the typo.
 """
-import sys
-from pathlib import Path
-
 import pytest
 
-PROJECT_ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
-
-from src.config import (
-    apply_term_corrections, convert_to_traditional, looks_simplified,
+from podsight.text import (
+    apply_term_corrections,
+    convert_to_traditional,
+    looks_simplified,
     normalize_transcript_text,
 )
 

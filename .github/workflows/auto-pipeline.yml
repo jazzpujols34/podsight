@@ -30,8 +30,10 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
-          pip install -r requirements.txt
+          pip install -e .
 
+      # A failed podcast must not block the others from being committed and
+      # announced, so the job carries on - and the last step turns the run red.
       - name: Run auto pipeline
         id: pipeline
         continue-on-error: true
@@ -39,8 +41,7 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
-        run: |
-          python src/pipeline/auto_pipeline.py
+        run: podsight pipeline
 
       - name: Check for pending Telegram posts
         id: check_pending
@@ -83,11 +84,10 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          python src/pipeline/push_telegram_batch.py
+        run: podsight telegram-push
 
       - name: Commit Telegram publish tracking
-        if: steps.check_pending.outputs.has_pending == 'true'
+        if: always() && steps.check_pending.outputs.has_pending == 'true'
         run: |
           git add data/**/social_drafts/.telegram_published
           if git diff --staged --quiet; then
@@ -97,3 +97,9 @@ jobs:
             git pull --rebase origin main
             git push
           fi
+
+      - name: Fail the run if the pipeline reported errors
+        if: always() && steps.pipeline.outcome == 'failure'
+        run: |
+          echo "::error::podsight pipeline exited non-zero - see the 'Run auto pipeline' step"
+          exit 1

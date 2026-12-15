@@ -72,7 +72,7 @@ A local admin dashboard for managing the pipeline, browsing episodes, editing su
 |---------|------|----------|----------|
 | [股癌 Gooaye](https://podsight.tw/gooaye/) | 謝孟恭 (MK) | Wed / Sat | 90+ summaries |
 | [游庭皓的財經皓角](https://podsight.tw/yutinghao/) | 游庭皓 | Daily ~9 AM | 200+ summaries |
-| [兆華與股惑仔](https://podsight.tw/zhaohua/) | 兆華 | Daily afternoon | 190+ summaries |
+| 兆華與股惑仔 (private, not listed) | 兆華 | Daily afternoon | 190+ summaries |
 
 Adding a new podcast is a single entry in `podcasts.yaml` — no code changes needed.
 
@@ -80,7 +80,7 @@ Adding a new podcast is a single entry in `podcasts.yaml` — no code changes ne
 
 ### Prerequisites
 
-- Python 3.10+
+- Python 3.11+
 - FFmpeg (`brew install ffmpeg` on macOS)
 
 ### Setup
@@ -91,118 +91,73 @@ cd podsight
 
 python -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
+pip install -e ".[dev,ui]"
+cp .env.example .env      # then fill in the keys you use
 ```
 
-Create a `.env` file:
+Required keys: `GROQ_API_KEY` (transcription) and `GEMINI_API_KEY` (summaries).
+Telegram and Jev keys are optional.
 
-```env
-GROQ_API_KEY=your_groq_api_key        # Whisper transcription
-GEMINI_API_KEY=your_gemini_api_key     # AI summarization
-TELEGRAM_BOT_TOKEN=your_bot_token      # Optional: Telegram push
-TELEGRAM_CHAT_ID=your_chat_id          # Optional: Telegram push
-TYPESAFE_API_KEY=your_typesafe_key     # Optional: Jev transcript tags
-```
-
-### Run the Full Pipeline
+### Commands
 
 ```bash
-# Auto-detect and process all new episodes across all podcasts
-python src/pipeline/auto_pipeline.py
+podsight pipeline                          # detect and process new episodes for every podcast
+podsight step rss --podcast gooaye         # one step: rss, download, transcribe, summarize, social, index
+podsight site                              # rebuild public-site/
+podsight verify --rebuild                  # offline checks of the corpus and the site
+podsight serve --port 3501                 # web dashboard at http://localhost:3501
+podsight search "台積電" --ep 620-630      # search transcripts (--summary, --company, --topic)
 ```
 
-### Run Individual Steps
+### Checks
 
 ```bash
-# Target a specific podcast
-PODCAST=gooaye python src/pipeline/01_parse_rss.py      # Fetch RSS
-PODCAST=gooaye python src/pipeline/02_download_audio.py  # Download MP3s
-PODCAST=gooaye python src/pipeline/03_transcribe.py      # Transcribe
-PODCAST=gooaye python src/pipeline/04_summarize.py       # Summarize
-PODCAST=gooaye python src/pipeline/05_generate_social.py # Generate social drafts
-PODCAST=gooaye python src/pipeline/06_index_jev.py      # Jev tags (optional)
+ruff check src tests && mypy && pytest -q && podsight verify --rebuild
 ```
 
-### Search Transcripts
-
-```bash
-python src/pipeline/search.py "台積電"              # Search all transcripts
-python src/pipeline/search.py "台積電" --ep 620-630 # Episode range
-python src/pipeline/search.py "台積電" --summary   # Summaries only
-```
-
-When Jev tags exist, each result shows the company and topic of its window, and `--company` / `--topic` filter on them.
-
-### Run Tests
-
-```bash
-pip install pytest
-python -m pytest -q tests
-```
-
-### Web Dashboard
-
-```bash
-python src/server.py --port 3501
-# Open http://localhost:3501
-```
-
-The dashboard lets you browse episodes, view transcripts/summaries, edit drafts, search across all content, and trigger pipeline runs manually.
+CI runs exactly this on every push, and again after each scheduled pipeline run.
 
 ## Adding a New Podcast
 
-Edit `podcasts.yaml`:
+Add an entry to `podcasts.yaml`:
 
 ```yaml
 podcasts:
   my_podcast:
     name: "My Podcast"
-    slug: my_podcast
     host: "Host Name"
     rss_url: "https://example.com/feed.xml"
-    language: zh
-    episode_pattern: 'EP(\d+)'  # Regex to extract episode number (null for date-based)
-    max_episodes: 30             # Limit for daily podcasts
+    id_scheme: number            # number: titles carry EP123. date: titles start with 2026/1/12
+    public: true                 # false: processed, but gated and never announced
+    episode_pattern: 'EP(\d+)'   # how to read the number from a title (number scheme only)
+    max_episodes: 30             # optional cap on feed entries kept
 ```
 
-That's it. The pipeline will pick it up on the next run.
+The pipeline processes it on the next run. Its pages need a theme entry in
+`src/podsight/site/theme.py`.
 
 ## Project Structure
 
 ```
-gooaye_pipeline/
-├── src/
-│   ├── config.py                  # Podcast configs, shared utilities
-│   ├── server.py                  # FastAPI web dashboard (port 3501)
-│   ├── pipeline/
-│   │   ├── 01_parse_rss.py        # RSS feed -> episodes.json
-│   │   ├── 02_download_audio.py   # Download MP3 files
-│   │   ├── 03_transcribe.py       # Audio -> text (Groq Whisper)
-│   │   ├── 04_summarize.py        # Transcript -> summary (Gemini)
-│   │   ├── 05_generate_social.py  # Summary -> social media drafts
-│   │   ├── 06_index_jev.py        # Transcript -> Jev tags (optional)
-│   │   ├── jev_index.py           # Jev windowing + questions
-│   │   ├── search.py              # Transcript/summary search CLI
-│   │   ├── auto_pipeline.py       # Orchestrator: runs all steps
-│   │   ├── generate_public_site.py # Static HTML generator
-│   │   └── push_telegram_batch.py # Telegram channel publisher
-│   └── social/
-│       ├── formatters/            # Platform-specific formatters (Telegram, Twitter, etc.)
-│       └── publishers/            # Platform publish adapters
-├── ui/                            # Web dashboard frontend (SPA)
-├── public-site/                   # Generated static site (deployed to Vercel)
-├── data/{podcast}/                # Per-podcast data
-│   ├── episodes.json              # RSS metadata
-│   ├── transcripts/*.txt          # Transcription output
-│   ├── summaries/*_summary.txt    # AI-generated summaries
-│   ├── index/*.json               # Jev tags per episode
-│   └── social_drafts/             # Telegram/social media drafts
-├── tests/                         # pytest suite
-├── podcasts.yaml                  # Podcast configuration
-├── requirements.txt               # Python dependencies
-└── .github/workflows/
-    ├── auto-pipeline.yml          # Scheduled CI/CD (twice daily)
-    └── tests.yml                  # pytest on push + after each pipeline run
+src/podsight/
+├── cli.py              # `podsight` command
+├── config.py           # podcasts.yaml -> typed config, paths
+├── episodes.py         # EpisodeId: one identity for files, URLs, tracking
+├── topics.py           # the topic parser shared by the site and social drafts
+├── summary.py          # summary sections + the publishability rule
+├── text.py             # transcript normalisation (Simplified -> Traditional, term fixes)
+├── verify.py           # corpus and site invariants
+├── pipeline/           # rss, download, transcribe, summarize, social_drafts, index_jev,
+│                       # orchestrator, telegram_push
+├── site/               # static site generator (build.py, pages/, theme.py)
+├── social/             # draft model, formatters, publishers
+└── server.py           # FastAPI dashboard backend
+ui/                     # dashboard frontend
+data/{podcast}/         # episodes.json, transcripts/, summaries/, index/, social_drafts/
+public-site/            # generated site, deployed by Vercel
+tests/                  # pytest + Hypothesis, with a small real-data corpus in fixtures/
+podcasts.yaml           # the only place a podcast is described
+pyproject.toml          # dependencies and tool configuration
 ```
 
 ## Deployment
@@ -225,7 +180,7 @@ GitHub Actions secrets needed: `GROQ_API_KEY`, `GEMINI_API_KEY`, `TELEGRAM_BOT_T
 - **Backend:** Python, FastAPI
 - **Frontend:** Vanilla HTML/CSS/JS SPA (no framework)
 - **Static Site:** Custom HTML generator with Lucide icons, dark theme
-- **CI/CD:** GitHub Actions (pipeline + pytest)
+- **CI/CD:** GitHub Actions (pipeline, ruff, mypy, pytest, `podsight verify`)
 - **Hosting:** Vercel (static site)
 - **Distribution:** Telegram Bot API
 

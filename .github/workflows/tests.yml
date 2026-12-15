@@ -5,13 +5,13 @@ on:
   pull_request:
   schedule:
     # Auto Pipeline commits with GITHUB_TOKEN, which never triggers a push run,
-    # so new summaries are only checked here: ~2h after each pipeline cron.
+    # so this re-checks the corpus ~2h after each pipeline cron.
     - cron: '0 4 * * *'
     - cron: '0 13 * * *'
   workflow_dispatch:
 
 jobs:
-  pytest:
+  check:
     runs-on: ubuntu-latest
 
     steps:
@@ -24,10 +24,17 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
-      - name: Install dependencies
-        run: |
-          pip install -r requirements.txt
-          pip install pytest
+      - name: Install
+        run: pip install -e ".[dev,ui]"
 
-      - name: Run tests
-        run: python -m pytest -q tests
+      - name: Lint
+        run: ruff check src tests
+
+      - name: Type check
+        run: mypy
+
+      - name: Tests
+        run: pytest -q
+
+      - name: Corpus and site invariants
+        run: podsight verify --rebuild
