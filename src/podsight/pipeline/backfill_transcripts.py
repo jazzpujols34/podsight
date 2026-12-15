@@ -2,13 +2,13 @@
 """Backfill existing transcripts: Traditional Chinese + ASR term corrections.
 
 Not a numbered pipeline step - a maintenance tool for transcripts written
-before those two fixes landed (see src/config.apply_term_corrections).
+before those two fixes landed (see podsight.text.apply_term_corrections).
 
 Both operations are idempotent, so re-running is safe.
 
-    ./venv/bin/python src/pipeline/backfill_transcripts.py --dry-run
-    ./venv/bin/python src/pipeline/backfill_transcripts.py --podcast gooaye
-    ./venv/bin/python src/pipeline/backfill_transcripts.py --episodes 685-688
+    podsight backfill-transcripts --dry-run
+    podsight backfill-transcripts --podcast gooaye
+    podsight backfill-transcripts --episodes 685-688
 """
 
 import argparse
