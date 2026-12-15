@@ -16,6 +16,7 @@ from pathlib import Path
 from podsight.config import PodcastConfig, get_podcast_config, parse_episode_range
 from podsight.episodes import EpisodeId, summarized_ids, summary_path
 from podsight.pipeline.isolation import Failure, attempt, report
+from podsight.summary import summary_problems
 
 DEFAULT_MODELS = {
     "gemini": "gemini-flash-lite-latest",
@@ -130,6 +131,26 @@ def transcripts_to_process(
     return [path for _, _, path in sorted(pending, reverse=True)]
 
 
+class SummaryRejectedError(ValueError):
+    """The model's output is missing sections every page and post depends on."""
+
+
+def generate_valid_summary(generate: Callable[[], str], attempts: int = 2) -> str:
+    """Call `generate` until its output passes `summary_problems`.
+
+    Nothing is written for a rejected summary, so the episode stays pending
+    and the next pipeline run tries again instead of publishing a broken page.
+    """
+    problems: list[str] = []
+    for attempt_number in range(1, attempts + 1):
+        summary = generate()
+        problems = summary_problems(summary)
+        if not problems:
+            return summary
+        print(f"  Rejected summary (attempt {attempt_number}/{attempts}): {'; '.join(problems)}")
+    raise SummaryRejectedError("; ".join(problems))
+
+
 def summarize_transcript(
     podcast: PodcastConfig, transcript_path: Path, provider: str, model: str
 ) -> str:
@@ -139,7 +160,9 @@ def summarize_transcript(
         print(f"  WARNING: transcript truncated {len(transcript):,} -> {MAX_TRANSCRIPT_CHARS:,} chars")
         transcript = transcript[:MAX_TRANSCRIPT_CHARS] + "\n\n[Transcript truncated due to length...]"
 
-    summary = PROVIDERS[provider](build_prompt(podcast, transcript), model)
+    summary = generate_valid_summary(
+        lambda: PROVIDERS[provider](build_prompt(podcast, transcript), model)
+    )
     podcast.summary_dir.mkdir(parents=True, exist_ok=True)
     summary_path(podcast, transcript_path.stem).write_text(summary, encoding="utf-8")
     return summary

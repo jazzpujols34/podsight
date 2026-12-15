@@ -338,3 +338,18 @@ def parse_summary(content: str) -> dict[str, Any]:
         sections["conclusion"] = strip_markdown(conclusion_match.group(1))
 
     return sections
+
+
+def summary_problems(content: str) -> list[str]:
+    """Why a summary cannot be published; empty when it can.
+
+    The summarize step refuses to write a summary with problems and
+    `podsight verify` applies the same rule to everything already on disk.
+    """
+    sections = parse_summary(content)
+    problems = []
+    if not sections["tldr"]:
+        problems.append("no 一句話總結")
+    if not sections["topics"]:
+        problems.append("no topics under 主要討論話題")
+    return problems

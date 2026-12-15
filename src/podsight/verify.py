@@ -28,7 +28,7 @@ from podsight.episodes import (
     summaries_by_id,
 )
 from podsight.site import build as site_build
-from podsight.summary import parse_summary
+from podsight.summary import summary_problems
 
 _HREF = re.compile(r'href="(https://[^"]+)"')
 _SITEMAP_LOC = re.compile(r"<loc>([^<]+)</loc>")
@@ -57,11 +57,10 @@ def check_summaries(podcast: PodcastConfig) -> list[Problem]:
             problems.append(Problem(podcast.slug, eid, f"{len(paths)} summaries share one identity: {names}"))
         if eid.slug is None:
             continue
-        sections = parse_summary(paths[0].read_text(encoding="utf-8"))
-        if not sections["tldr"]:
-            problems.append(Problem(podcast.slug, eid, "summary has no 一句話總結"))
-        if not sections["topics"]:
-            problems.append(Problem(podcast.slug, eid, "summary yields no topics"))
+        problems.extend(
+            Problem(podcast.slug, eid, f"summary has {problem}")
+            for problem in summary_problems(paths[0].read_text(encoding="utf-8"))
+        )
     return problems
 
 
