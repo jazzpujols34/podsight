@@ -39,3 +39,10 @@ Thumbs.db
 
 # Pipeline temp files
 data/.pending_telegram.json
+
+# Build and tool caches
+*.egg-info/
+.hypothesis/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/

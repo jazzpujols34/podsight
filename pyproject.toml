@@ -1,0 +1,105 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "podsight"
+version = "2.0.0"
+description = "Podcast AI summarization pipeline behind podsight.tw"
+requires-python = ">=3.11"
+# Everything the scheduled pipeline imports. A module must never guard one of
+# these with try/except ImportError: a missing dependency has to fail the run.
+dependencies = [
+    "certifi>=2024.2.2",
+    "feedparser>=6.0.0",
+    "google-genai>=1.0.0,<3",  # 3.0 defaults to the v1 API, where -latest aliases 404
+    "httpx>=0.27",
+    "opencc-python-reimplemented>=0.1.7",
+    "pydantic>=2.5.0",
+    "python-dotenv>=1.0.0",
+    "pyyaml>=6.0",
+    "requests>=2.28.0",
+    "tqdm>=4.64.0",
+]
+
+[project.optional-dependencies]
+# Web UI (podsight serve) and Instagram image cards.
+ui = ["fastapi>=0.109.0", "uvicorn>=0.27.0", "pillow>=10.0"]
+# Alternative summarization / transcription providers.
+providers = ["anthropic>=0.18.0", "openai>=1.12.0", "faster-whisper>=0.10.0"]
+dev = [
+    "hypothesis>=6.100",
+    "mypy>=1.10",
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "types-PyYAML",
+    "types-requests",
+    "types-tqdm",
+]
+
+[project.scripts]
+podsight = "podsight.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["src", "tests"]
+# spike/ is a frozen prototype kept for reference; it is not part of the package.
+extend-exclude = ["spike"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "BLE", "UP", "SIM", "PLW", "RUF", "S110", "S112", "T10"]
+ignore = [
+    "E501",    # page templates are long HTML lines; the formatter cannot split them
+    "RUF001",  # full-width CJK punctuation is intentional
+    "RUF002",
+    "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The single sanctioned catch-all; see the module docstring.
+"src/podsight/pipeline/isolation.py" = ["BLE001"]
+"tests/*" = ["S"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/podsight"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+
+# New code is strict. The modules below predate typing; shrink this list, never grow it.
+[[tool.mypy.overrides]]
+module = [
+    "podsight.config",
+    "podsight.episodes",
+    "podsight.text",
+    "podsight.verify",
+    "podsight.cli",
+    "podsight.summary",
+    "podsight.site.build",
+    "podsight.site.theme",
+    "podsight.pipeline.orchestrator",
+    "podsight.pipeline.telegram_push",
+    "podsight.pipeline.rss",
+    "podsight.pipeline.download",
+    "podsight.pipeline.transcribe",
+    "podsight.pipeline.summarize",
+    "podsight.pipeline.social_drafts",
+    "podsight.pipeline.index_jev",
+]
+disallow_untyped_defs = true
+disallow_any_generics = true
+warn_return_any = true
+
+[[tool.mypy.overrides]]
+module = ["feedparser", "opencc", "faster_whisper", "anthropic", "openai", "google.*", "PIL.*", "uvicorn", "fastapi.*", "tweepy"]
+ignore_missing_imports = true
